@@ -1,7 +1,7 @@
 \documentclass[11pt,a4paper]{article}
 \usepackage[T1]{fontenc}\usepackage{lmodern}\usepackage[margin=2.2cm]{geometry}\usepackage{enumitem}
 \newcommand{\code}[1]{\texttt{#1}}
-\title{src\_VkCompute --- ESSENCE}\author{VkCompute}\date{2026-12-26}
+\title{src\_VulkanCompute --- ESSENCE}\author{VkCompute}\date{2026-12-26}
 \begin{document}\maketitle
 \section*{What this repository is}
 \code{vk\_compute}: a general-purpose GPU compute library on Vulkan (compute only, no graphics), C++20 implementation with C++17-compatible public headers and a complete C ABI. No external library is bundled: Vulkan headers come from the system package and the loader is opened with \code{dlopen}, so there is no link-time dependency on \code{libvulkan}. The whole repository is the essential part; there is no wrapper folder.
@@ -16,13 +16,13 @@
 \end{itemize}
 
 \section*{What is deliberately outside, and why}
-Tests, benchmarks, examples and the tools \code{vkc\_info}, \code{vkc\_bench}, \code{vkc\_rtprobe}, \code{vkc\_fftprobe}: developer material, in \code{test\_VkCompute}. Manual, design documents, baselines, Lean proofs and the project \code{CLAUDE.md}: in \code{doc\_VkCompute}. No platform repository exists: the library has no per-platform glue (it uses only the Vulkan loader found at run time; no window system, no audio device), so the same code serves Linux, Windows and Android.
+Tests, benchmarks, examples and the tools \code{vkc\_info}, \code{vkc\_bench}, \code{vkc\_rtprobe}, \code{vkc\_fftprobe}: developer material, in \code{test\_VulkanCompute}. Manual, design documents, baselines, Lean proofs and the project \code{CLAUDE.md}: in \code{doc\_VulkanCompute}. No platform repository exists: the library has no per-platform glue (it uses only the Vulkan loader found at run time; no window system, no audio device), so the same code serves Linux, Windows and Android.
 
 \section*{What a platform must provide}
 Only a Vulkan loader (\code{libvulkan.so.1}, \code{vulkan-1.dll}) and \code{glslc} at build time to compile the kernels. If the shader compiler is missing the library still builds without embedded kernels (\code{VKC\_HAS\_EMBEDDED\_KERNELS} undefined) and kernels can be loaded from SPIR-V at run time.
 
 \section*{How to embed}
-Add this repository as a submodule named \code{src\_VkCompute} and call \code{add\_subdirectory(src\_VkCompute)}, then \code{target\_link\_libraries(app PRIVATE vkc::vkc)}; or include \code{cmake/vk\_compute\_optional.cmake} and use \code{vkc\_use\_optional}/\code{vkc\_link\_optional} for an optional GPU path. Working examples are in \code{test\_VkCompute/examples}.
+Add this repository as a submodule named \code{src\_VulkanCompute} and call \code{add\_subdirectory(src\_VulkanCompute)}, then \code{target\_link\_libraries(app PRIVATE vkc::vkc)}; or include \code{cmake/vk\_compute\_optional.cmake} and use \code{vkc\_use\_optional}/\code{vkc\_link\_optional} for an optional GPU path. Working examples are in \code{test\_VulkanCompute/examples}.
 
 \section*{Decisions}
 \begin{itemize}[nosep]
