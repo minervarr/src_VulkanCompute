@@ -44,6 +44,10 @@ Spirv fft_cmul_f64() noexcept;
 Spirv fft_gather_f64() noexcept;
 Spirv fft_scatter_f64() noexcept;
 Spirv matmul_f32() noexcept;  // C = A*B, 16x16 tiles; buffers A,B,C; push {M,N,K}; local_size 16x16
+// Raster2D (see vkc/raster.hh)
+Spirv raster_accum() noexcept;  // data, acc; local 256
+Spirv raster_paint() noexcept;  // data, acc, surface; local 64
+Spirv raster_blend() noexcept;  // data, src, dst; local 256
 Spirv image_scale() noexcept;  // storage_images 2 (src r32f, dst r32f), push {float k}, local 8x8
 
 }  // namespace vkc::embedded

@@ -25,7 +25,7 @@ file(GLOB VKC_KERNEL_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/shad
 vkc_embed_shaders(VKC_SPIRV_INCS SOURCES ${VKC_KERNEL_SOURCES}
                   INCLUDE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/include")
 
-add_library(vkc STATIC src/version.cc src/context.cc src/device.cc src/graph.cc src/blocks.cc src/realtime.cc src/c_api.cc src/embedded_kernels.cc ${VKC_SPIRV_INCS})
+add_library(vkc STATIC src/version.cc src/context.cc src/device.cc src/graph.cc src/blocks.cc src/raster.cc src/realtime.cc src/c_api.cc src/embedded_kernels.cc ${VKC_SPIRV_INCS})
 add_library(vkc::vkc ALIAS vkc)
 target_include_directories(vkc PUBLIC include PRIVATE src "${CMAKE_CURRENT_BINARY_DIR}/vkc_generated")
 target_compile_options(vkc PRIVATE -Wall -Wextra -Wpedantic)

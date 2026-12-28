@@ -1,0 +1,25 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Raster2D: composite one surface over another, times an opacity and an optional coverage plane (bytes).
+#version 450
+layout(local_size_x = 256) in;
+layout(set = 0, binding = 0, std430) readonly buffer Data { uint d[]; } data;
+layout(set = 0, binding = 1, std430) readonly buffer Src { uint px[]; } src;
+layout(set = 0, binding = 2, std430) buffer Dst { uint px[]; } dst;
+layout(push_constant) uniform P { uint count, srcW, dstW, dstOff, opacity, planeOff, hasPlane, gx; } p;
+
+uint mul255(uint a, uint b) { uint t = a * b + 128u; return (t + (t >> 8)) >> 8; }
+uint scalePx(uint c, uint k) {
+    return mul255(c & 255u, k) | (mul255((c >> 8) & 255u, k) << 8) | (mul255((c >> 16) & 255u, k) << 16) | (mul255(c >> 24, k) << 24);
+}
+
+void main() {
+    uint i = gl_GlobalInvocationID.y * p.gx * 256u + gl_GlobalInvocationID.x;
+    if (i >= p.count) return;
+    uint s = src.px[i];
+    uint k = p.opacity;
+    if (p.hasPlane != 0u) k = mul255(k, (data.d[p.planeOff + i / 4u] >> ((i % 4u) * 8u)) & 255u);
+    if (k == 0u || s == 0u) return;
+    if (k != 255u) s = scalePx(s, k);
+    uint at = p.dstOff + (i / p.srcW) * p.dstW + (i % p.srcW);
+    dst.px[at] = s + scalePx(dst.px[at], 255u - (s >> 24));
+}

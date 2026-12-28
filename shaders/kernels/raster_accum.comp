@@ -1,0 +1,70 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Raster2D pass 1: every edge deposits the exact signed area it covers into the pixels it crosses, plus the
+// cover everything to its right inherits. 16 fractional bits, atomic int adds: the sum does not depend on order.
+#version 450
+layout(local_size_x = 256) in;
+layout(set = 0, binding = 0, std430) readonly buffer Data { uint d[]; } data;
+layout(set = 0, binding = 1, std430) buffer Acc { int a[]; } acc;
+layout(push_constant) uniform P { uint edgeOff, count, w, h; } p;
+
+void add(uint row, int xi, int w, float v) {
+    if (xi < 0 || xi > w) return;
+    precise float f = v * 65536.0;
+    int q = int(f < 0.0 ? f - 0.5 : f + 0.5);   // round half away from zero
+    if (q != 0) atomicAdd(acc.a[row + uint(xi)], q);
+}
+
+void main() {
+    uint i = gl_GlobalInvocationID.x;
+    if (i >= p.count) return;
+    uint o = p.edgeOff + i * 4u;
+    precise float p0x = uintBitsToFloat(data.d[o]), p0y = uintBitsToFloat(data.d[o + 1u]);
+    precise float p1x = uintBitsToFloat(data.d[o + 2u]), p1y = uintBitsToFloat(data.d[o + 3u]);
+    if (p0y == p1y) return;
+    float dir = 1.0;
+    if (p0y > p1y) {
+        float t = p0x; p0x = p1x; p1x = t;
+        t = p0y; p0y = p1y; p1y = t;
+        dir = -1.0;
+    }
+    const int w = int(p.w), h = int(p.h);
+    precise float dxdy = (p1x - p0x) / (p1y - p0y);
+    int yi = int(floor(p0y));
+    const int yEnd = int(ceil(p1y));
+    precise float x = p0x;
+    if (yi < 0) { x += dxdy * (0.0 - p0y); yi = 0; }
+    for (; yi < h && yi < yEnd; ++yi) {
+        precise float top = max(p0y, float(yi)), bottom = min(p1y, float(yi) + 1.0);
+        precise float dy = bottom - top;
+        if (dy <= 0.0) continue;
+        precise float xnext = x + dxdy * dy;
+        precise float d = dy * dir;
+        precise float x0 = clamp(min(x, xnext), 0.0, float(w)), x1 = clamp(max(x, xnext), 0.0, float(w));
+        precise float x0floor = floor(x0), x1ceil = ceil(x1);
+        const int x0i = clamp(int(x0floor), 0, w), x1i = clamp(int(x1ceil), 0, w);
+        const uint row = uint(yi) * uint(w + 1);
+        if (x1i <= x0i + 1) {
+            precise float xmf = 0.5 * (x + xnext) - x0floor;
+            add(row, x0i, w, d - d * xmf);
+            add(row, x0i + 1, w, d * xmf);
+        } else {
+            precise float s = 1.0 / (x1 - x0);
+            precise float x0f = x0 - x0floor;
+            precise float a0 = 0.5 * s * (1.0 - x0f) * (1.0 - x0f);
+            precise float x1f = x1 - x1ceil + 1.0;
+            precise float am = 0.5 * s * x1f * x1f;
+            add(row, x0i, w, d * a0);
+            if (x1i == x0i + 2) {
+                add(row, x0i + 1, w, d * (1.0 - a0 - am));
+            } else {
+                precise float a1 = s * (1.5 - x0f);
+                add(row, x0i + 1, w, d * (a1 - a0));
+                for (int xi = x0i + 2; xi < x1i - 1; ++xi) add(row, xi, w, d * s);
+                precise float a2 = a1 + float(x1i - x0i - 3) * s;
+                add(row, x1i - 1, w, d * (1.0 - a2 - am));
+            }
+            add(row, x1i, w, d * am);
+        }
+        x = xnext;
+    }
+}

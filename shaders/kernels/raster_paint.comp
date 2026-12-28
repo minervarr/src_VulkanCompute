@@ -1,0 +1,102 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Raster2D pass 2, one invocation per row: running sum of the deposits -> coverage, times paint, source-over.
+#version 450
+layout(local_size_x = 64) in;
+layout(set = 0, binding = 0, std430) readonly buffer Data { uint d[]; } data;
+layout(set = 0, binding = 1, std430) readonly buffer Acc { int a[]; } acc;
+layout(set = 0, binding = 2, std430) buffer Surf { uint px[]; } surf;
+layout(push_constant) uniform P {
+    uint dstOff, stride, w, h;        // rectangle inside the surface
+    int originX, originY;             // paint coordinate of its first pixel
+    uint kind, spread;
+    uint solidOrAlpha, table, tableW, tableH;   // table = offset of the LUT or tile in data
+    uint fold;
+    float inv[6];
+    float prm[6];
+} p;
+
+uint mul255(uint a, uint b) { uint t = a * b + 128u; return (t + (t >> 8)) >> 8; }
+uint scalePx(uint c, uint k) {
+    return mul255(c & 255u, k) | (mul255((c >> 8) & 255u, k) << 8) | (mul255((c >> 16) & 255u, k) << 16) | (mul255(c >> 24, k) << 24);
+}
+
+int wrap(float i, uint n) {
+    float m = mod(i, float(n));
+    return int(min(m, float(n) - 1.0));
+}
+
+uint paint(int x, int y) {
+    if (p.kind == 0u) return p.solidOrAlpha;
+    precise float cx = float(x) + 0.5, cy = float(y) + 0.5;
+    precise float px = p.inv[0] * cx + p.inv[2] * cy + p.inv[4];
+    precise float py = p.inv[1] * cx + p.inv[3] * cy + p.inv[5];
+    if (p.kind == 3u) {
+        precise float u = px - 0.5, v = py - 0.5;
+        if (!(abs(u) < 1e9) || !(abs(v) < 1e9)) return 0u;
+        float fu = floor(u), fv = floor(v);
+        uint ax = uint((u - fu) * 256.0), ay = uint((v - fv) * 256.0);
+        int x0 = wrap(fu, p.tableW), x1 = wrap(fu + 1.0, p.tableW), y0 = wrap(fv, p.tableH), y1 = wrap(fv + 1.0, p.tableH);
+        uint a = data.d[p.table + uint(y0) * p.tableW + uint(x0)], b = data.d[p.table + uint(y0) * p.tableW + uint(x1)];
+        uint c = data.d[p.table + uint(y1) * p.tableW + uint(x0)], e = data.d[p.table + uint(y1) * p.tableW + uint(x1)];
+        uint o = 0u;
+        for (int s = 0; s < 32; s += 8) {
+            uint top = ((a >> s) & 255u) * (256u - ax) + ((b >> s) & 255u) * ax;
+            uint bot = ((c >> s) & 255u) * (256u - ax) + ((e >> s) & 255u) * ax;
+            o |= ((top * (256u - ay) + bot * ay + 32768u) >> 16) << s;
+        }
+        return scalePx(o, p.solidOrAlpha);
+    }
+    precise float t;
+    if (p.kind == 1u) {
+        precise float dx = p.prm[2] - p.prm[0], dy = p.prm[3] - p.prm[1];
+        t = ((px - p.prm[0]) * dx + (py - p.prm[1]) * dy) / (dx * dx + dy * dy);
+    } else {
+        precise float dx = p.prm[0] - p.prm[2], dy = p.prm[1] - p.prm[3], dr = p.prm[4] - p.prm[5];
+        precise float qx = px - p.prm[2], qy = py - p.prm[3];
+        precise float A = dx * dx + dy * dy - dr * dr;
+        precise float B = qx * dx + qy * dy + p.prm[5] * dr;
+        precise float C = qx * qx + qy * qy - p.prm[5] * p.prm[5];
+        if (abs(A) < 1e-12) {
+            if (B == 0.0) return 0u;
+            t = C / (2.0 * B);
+        } else {
+            precise float disc = B * B - A * C;
+            if (disc < 0.0) return 0u;
+            precise float root = sqrt(disc);
+            precise float t0 = (B + root) / A, t1 = (B - root) / A;
+            t = max(t0, t1);
+            if (p.prm[5] + t * dr < 0.0) t = min(t0, t1);
+        }
+        if (p.prm[5] + t * dr < 0.0) return 0u;
+    }
+    if (!(abs(t) < 1e9)) t = 0.0;
+    if (p.spread == 2u) {
+        t -= floor(t);
+    } else if (p.spread == 1u) {
+        t = abs(t - 2.0 * floor(t / 2.0));
+        if (t > 1.0) t = 2.0 - t;
+    }
+    t = clamp(t, 0.0, 1.0);
+    return data.d[p.table + uint(t * float(p.tableW - 1u) + 0.5)];
+}
+
+void main() {
+    uint y = gl_GlobalInvocationID.x;
+    if (y >= p.h) return;
+    uint row = y * (p.w + 1u);
+    int sum = 0;
+    for (uint x = 0u; x < p.w; ++x) {
+        sum += acc.a[row + x];
+        uint v = uint(sum < 0 ? -sum : sum);
+        if (p.fold != 0u) {
+            v &= 131071u;
+            if (v > 65536u) v = 131072u - v;
+        }
+        uint cov = min(255u, (min(v, 65536u * 2u) * 255u + 32768u) >> 16);
+        if (cov == 0u) continue;
+        uint s = paint(p.originX + int(x), p.originY + int(y));
+        if (cov != 255u) s = scalePx(s, cov);
+        uint at = p.dstOff + y * p.stride + x;
+        surf.px[at] = (s >> 24) == 255u ? s : s + scalePx(surf.px[at], 255u - (s >> 24));
+    }
+}

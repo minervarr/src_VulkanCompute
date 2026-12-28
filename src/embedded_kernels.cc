@@ -4,6 +4,9 @@
 
 #ifdef VKC_HAS_EMBEDDED_KERNELS
 #include "fill_bda.spv.inc"
+#include "raster_accum.spv.inc"
+#include "raster_paint.spv.inc"
+#include "raster_blend.spv.inc"
 #include "image_scale.spv.inc"
 #include "matmul_f32.spv.inc"
 #include "fft_pass_f32.spv.inc"
@@ -52,6 +55,9 @@ namespace vkc::embedded {
 VKC_EMBED(fill_u32)
 VKC_EMBED(scale_u32)
 VKC_EMBED(fill_bda)
+VKC_EMBED(raster_accum)
+VKC_EMBED(raster_paint)
+VKC_EMBED(raster_blend)
 VKC_EMBED(image_scale)
 VKC_EMBED(matmul_f32)
 VKC_EMBED(fft_pass_f32)
