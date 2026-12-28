@@ -20,9 +20,10 @@ uint scalePx(uint c, uint k) {
     return mul255(c & 255u, k) | (mul255((c >> 8) & 255u, k) << 8) | (mul255((c >> 16) & 255u, k) << 16) | (mul255(c >> 24, k) << 24);
 }
 
-int wrap(float i, uint n) {
-    float m = mod(i, float(n));
-    return int(min(m, float(n) - 1.0));
+// Integer modulo: a float mod() divides, and a quotient rounded just below a whole number picks the wrong texel.
+int wrap(int i, uint n) {
+    int m = int(n);
+    return i >= 0 ? i % m : m - 1 - ((-i - 1) % m);
 }
 
 uint paint(int x, int y) {
@@ -35,7 +36,8 @@ uint paint(int x, int y) {
         if (!(abs(u) < 1e9) || !(abs(v) < 1e9)) return 0u;
         float fu = floor(u), fv = floor(v);
         uint ax = uint((u - fu) * 256.0), ay = uint((v - fv) * 256.0);
-        int x0 = wrap(fu, p.tableW), x1 = wrap(fu + 1.0, p.tableW), y0 = wrap(fv, p.tableH), y1 = wrap(fv + 1.0, p.tableH);
+        int iu = int(fu), iv = int(fv);
+        int x0 = wrap(iu, p.tableW), x1 = wrap(iu + 1, p.tableW), y0 = wrap(iv, p.tableH), y1 = wrap(iv + 1, p.tableH);
         uint a = data.d[p.table + uint(y0) * p.tableW + uint(x0)], b = data.d[p.table + uint(y0) * p.tableW + uint(x1)];
         uint c = data.d[p.table + uint(y1) * p.tableW + uint(x0)], e = data.d[p.table + uint(y1) * p.tableW + uint(x1)];
         uint o = 0u;
